@@ -2,6 +2,7 @@
 
 import { Copy, Download, Sparkles, Check } from "lucide-react";
 import { useState } from "react";
+import { getProvider } from "@/lib/providers";
 
 interface SummaryCardProps {
     summary: string;
@@ -74,7 +75,7 @@ export default function SummaryCard({ summary, providerUsed, durationSeconds }: 
                     {providerUsed && (
                         <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
                             <Sparkles className="w-3 h-3" />
-                            {providerUsed === "gemini" ? "Gemini 2.5 Flash Lite" : "Whisper + BART"}
+                            {getProvider(providerUsed)?.badge ?? providerUsed}
                         </span>
                     )}
                     {durationSeconds !== undefined && (
