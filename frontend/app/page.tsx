@@ -8,15 +8,10 @@ import TranscriptCard from "@/components/TranscriptCard";
 import SummaryCard from "@/components/SummaryCard";
 import ProcessingStatus from "@/components/ProcessingStatus";
 import { transcribeAudio, TranscribeResult } from "@/lib/api";
+import { PROVIDERS, Provider } from "@/lib/providers";
 
 type Tab = "record" | "upload";
-type Provider = "gemini" | "huggingface";
 type Toast = { id: number; type: "error" | "success"; message: string };
-
-const PROVIDERS: { value: Provider; label: string; icon: string }[] = [
-  { value: "gemini", label: "Gemini 1.5 Flash", icon: "⚡" },
-  { value: "huggingface", label: "Hugging Face", icon: "🤗" },
-];
 
 let toastId = 0;
 
@@ -120,7 +115,7 @@ export default function HomePage() {
 
             {/* Dropdown menu */}
             {dropdownOpen && (
-              <div className="dropdown-menu absolute right-0 mt-2 w-52 bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl shadow-black/40 overflow-hidden z-[60]">
+              <div className="dropdown-menu absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl shadow-black/40 overflow-hidden z-[60] divide-y divide-[var(--border)]">
                 {PROVIDERS.map((p) => (
                   <button
                     key={p.value}
@@ -129,16 +124,19 @@ export default function HomePage() {
                       setProvider(p.value);
                       setDropdownOpen(false);
                     }}
-                    className={`w-full flex items-center gap-3 px-4 py-3 text-sm text-left transition-colors
+                    className={`w-full flex items-start gap-3 px-4 py-3 text-sm text-left transition-colors
                       ${provider === p.value
                         ? "bg-violet-500/15 text-violet-300"
                         : "text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)]"
                       }`}
                   >
-                    <span className="text-lg leading-none">{p.icon}</span>
-                    <span className="font-medium">{p.label}</span>
+                    <span className="text-lg leading-none mt-0.5">{p.icon}</span>
+                    <span className="flex flex-col gap-0.5 min-w-0">
+                      <span className="font-medium">{p.label}</span>
+                      <span className="text-xs leading-snug text-[var(--text-secondary)]">{p.description}</span>
+                    </span>
                     {provider === p.value && (
-                      <svg className="w-4 h-4 ml-auto text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <svg className="w-4 h-4 ml-auto mt-0.5 shrink-0 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
                     )}
