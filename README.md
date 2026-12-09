@@ -203,9 +203,3 @@ This starts the backend on port 8000 and frontend on port 3000.
 |---|---|
 | Google Gemini | [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey) |
 | Hugging Face | [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) |
-
----
-
-## License
-
-MIT
