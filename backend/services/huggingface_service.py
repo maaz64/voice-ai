@@ -2,6 +2,7 @@ import os
 import asyncio
 import io
 import logging
+import math
 from pathlib import Path
 from typing import NamedTuple
 
@@ -26,7 +27,7 @@ TRANSCRIPTION_URL = (
 SUMMARIZATION_MODEL = "facebook/bart-large-cnn"
 
 WHISPER_SAMPLE_RATE = 16_000   # Hz — Whisper's native rate; keeps upload small
-REQUEST_TIMEOUT     = 120      # seconds
+REQUEST_TIMEOUT     = 300      # seconds
 BART_INPUT_LIMIT    = 3_000    # chars — safe ceiling for BART's 1024-token window
 
 # Formats libsndfile (HF server-side) parses natively — send as-is
@@ -163,15 +164,20 @@ def _transcribe(file_path: str) -> str:
 
     audio_bytes, content_type = _prepare_audio(file_path)
 
-    response = requests.post(
-        TRANSCRIPTION_URL,
-        headers={
-            "Authorization": f"Bearer {HF_API_TOKEN}",
-            "Content-Type":  content_type,
-        },
-        data=audio_bytes,
-        timeout=REQUEST_TIMEOUT,
-    )
+    try:
+        response = requests.post(
+            TRANSCRIPTION_URL,
+            headers={
+                "Authorization": f"Bearer {HF_API_TOKEN}",
+                "Content-Type":  content_type,
+            },
+            data=audio_bytes,
+            timeout=REQUEST_TIMEOUT,
+        )
+    except requests.Timeout as exc:
+        raise TimeoutError(
+            "Hugging Face took too long to transcribe this audio. Try a shorter file."
+        ) from exc
 
     if response.status_code != 200:
         raise RuntimeError(
@@ -184,12 +190,46 @@ def _transcribe(file_path: str) -> str:
 
 
 # ── Summarization ─────────────────────────────────────────────────────────────
+def _split_text(text: str, limit: int = BART_INPUT_LIMIT) -> list[str]:
+    """
+    Split text at spaces into similar-sized chunks that fit BART's input.
+
+    Even sizes avoid a tiny last chunk, which BART would pad with made-up text.
+    """
+    text = text.strip()
+    if len(text) <= limit:
+        return [text]
+
+    chunks: list[str] = []
+    # Aim below the limit: cutting at spaces makes later chunks slightly longer
+    for remaining in range(math.ceil(len(text) / (limit * 0.9)), 1, -1):
+        target = math.ceil(len(text) / remaining)
+        cut = text.rfind(" ", 0, target + 1)
+        if cut <= 0:
+            cut = target   # no spaces, e.g. Chinese or Japanese
+        chunks.append(text[:cut].strip())
+        text = text[cut:].strip()
+    chunks.append(text)
+    return chunks
+
+
 def _summarize(transcript: str) -> str:
-    client   = _get_client()
-    truncated = transcript[:BART_INPUT_LIMIT]
+    """Summarize the whole transcript, in parts when it is too long for BART."""
+    chunks = _split_text(transcript)
+    if len(chunks) == 1:
+        return _summarize_chunk(chunks[0])
+
+    combined = " ".join(_summarize_chunk(chunk) for chunk in chunks)
+    if len(combined) >= len(transcript):
+        return combined   # not getting shorter, so stop here
+    return _summarize(combined)
+
+
+def _summarize_chunk(text: str) -> str:
+    client = _get_client()
 
     result = client.summarization(
-        text=truncated,
+        text=text,
         model=SUMMARIZATION_MODEL,
     )
 

@@ -52,45 +52,52 @@ async def transcribe_and_summarize(file_path: str, filename: str) -> dict:
         lambda: genai.upload_file(path=file_path, mime_type=mime_type),
     )
 
-    # Wait for file to be processed
-    import time
-    for _ in range(30):
-        file_status = await loop.run_in_executor(
-            None, lambda: genai.get_file(uploaded_file.name)
-        )
-        if file_status.state.name == "ACTIVE":
-            break
-        await asyncio.sleep(2)
-    else:
-        raise TimeoutError("Gemini file processing timed out.")
-
-    model = genai.GenerativeModel("gemini-2.5-flash-lite")
-
-    # Step 1: Transcription
-    transcription_prompt = (
-        "Transcribe this audio exactly word for word. "
-        "Return only the transcript text, no labels or formatting."
-    )
-    transcript_response = await loop.run_in_executor(
-        None,
-        lambda: model.generate_content([transcription_prompt, file_status]),
-    )
-    transcript = transcript_response.text.strip()
-
-    # Step 2: Summarization
-    summary_prompt = (
-        f"Summarize the following transcript in 3-5 clear sentences capturing the main points:\n\n{transcript}"
-    )
-    summary_response = await loop.run_in_executor(
-        None,
-        lambda: model.generate_content(summary_prompt),
-    )
-    summary = summary_response.text.strip()
-
-    # Clean up uploaded file from Gemini
     try:
-        await loop.run_in_executor(None, lambda: genai.delete_file(uploaded_file.name))
-    except Exception:
-        pass
+        # Wait for file to be processed
+        for _ in range(30):
+            file_status = await loop.run_in_executor(
+                None, lambda: genai.get_file(uploaded_file.name)
+            )
+            if file_status.state.name == "ACTIVE":
+                break
+            if file_status.state.name == "FAILED":
+                raise ValueError(
+                    "Gemini could not process this audio file. It may be damaged or empty."
+                )
+            await asyncio.sleep(2)
+        else:
+            raise TimeoutError("Gemini file processing timed out.")
 
-    return {"transcript": transcript, "summary": summary}
+        model = genai.GenerativeModel("gemini-2.5-flash-lite")
+
+        # Step 1: Transcription
+        transcription_prompt = (
+            "Transcribe this audio exactly word for word. "
+            "Return only the transcript text, no labels or formatting."
+        )
+        transcript_response = await loop.run_in_executor(
+            None,
+            lambda: model.generate_content([transcription_prompt, file_status]),
+        )
+        transcript = transcript_response.text.strip()
+
+        # Step 2: Summarization
+        summary_prompt = (
+            f"Summarize the following transcript in 3-5 clear sentences capturing the main points:\n\n{transcript}"
+        )
+        summary_response = await loop.run_in_executor(
+            None,
+            lambda: model.generate_content(summary_prompt),
+        )
+        summary = summary_response.text.strip()
+
+        return {"transcript": transcript, "summary": summary}
+
+    finally:
+        # Always remove the uploaded audio from Gemini, even after an error
+        try:
+            await loop.run_in_executor(
+                None, lambda: genai.delete_file(uploaded_file.name)
+            )
+        except Exception:
+            pass

@@ -23,7 +23,7 @@ Record from your microphone or upload an audio file → get a full transcript an
 |---|---|
 | Frontend | Next.js 14, React 18, TypeScript, Tailwind CSS |
 | Backend | FastAPI, Python 3.12, Uvicorn |
-| AI | Google Gemini 1.5 Flash, Hugging Face (Whisper + BART) |
+| AI | Google Gemini 2.5 Flash Lite, Hugging Face (Whisper + BART) |
 
 ---
 
@@ -162,7 +162,9 @@ audio-transcript-app/
 │   │   └── huggingface_service.py  # Whisper + BART pipeline
 │   ├── models/schemas.py           # Request/response schemas
 │   ├── utils/audio_utils.py        # File validation helpers
+│   ├── tests/                      # Backend tests (pytest)
 │   ├── requirements.txt
+│   ├── requirements-dev.txt        # Adds the test tools
 │   └── .env.example
 ├── frontend/
 │   ├── app/
@@ -180,6 +182,19 @@ audio-transcript-app/
 ├── docker-compose.yml
 ├── .gitignore
 └── README.md
+```
+
+---
+
+## Tests
+
+The backend tests don't call Gemini or Hugging Face, so they need no API keys.
+
+```bash
+cd backend
+source venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
 ---

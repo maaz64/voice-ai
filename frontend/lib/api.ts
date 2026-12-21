@@ -2,6 +2,9 @@ import axios from "axios";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+// Long recordings can take several minutes to process
+const TIMEOUT_MINUTES = 10;
+
 export interface TranscribeResult {
     transcript: string;
     summary: string;
@@ -17,14 +20,22 @@ export async function transcribeAudio(
     formData.append("file", file);
     formData.append("provider", provider);
 
-    const response = await axios.post<TranscribeResult>(
-        `${API_URL}/api/transcribe`,
-        formData,
-        {
-            headers: { "Content-Type": "multipart/form-data" },
-            timeout: 120000, // 2 min timeout for large files
+    try {
+        const response = await axios.post<TranscribeResult>(
+            `${API_URL}/api/transcribe`,
+            formData,
+            {
+                headers: { "Content-Type": "multipart/form-data" },
+                timeout: TIMEOUT_MINUTES * 60 * 1000,
+            }
+        );
+        return response.data;
+    } catch (err) {
+        if (axios.isAxiosError(err) && err.code === "ECONNABORTED") {
+            throw new Error(
+                `Processing took longer than ${TIMEOUT_MINUTES} minutes. Try a shorter audio file.`
+            );
         }
-    );
-
-    return response.data;
+        throw err;
+    }
 }

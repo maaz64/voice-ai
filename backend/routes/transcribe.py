@@ -7,9 +7,9 @@ from dotenv import load_dotenv
 
 from models.schemas import TranscribeResponse
 from utils.audio_utils import (
+    FileTooLargeError,
     validate_file_extension,
-    validate_file_size,
-    save_temp_file,
+    save_upload_to_temp,
     cleanup_temp_file,
 )
 from services import gemini_service, huggingface_service
@@ -33,19 +33,15 @@ async def transcribe(
             detail=f"Unsupported file type. Allowed: .mp3, .wav, .m4a, .ogg, .webm",
         )
 
-    # --- Read file bytes ---
-    file_bytes = await file.read()
-
-    # --- Validate file size ---
-    if not validate_file_size(len(file_bytes), MAX_FILE_SIZE_MB):
+    # --- Save to temp file, enforcing the size limit while reading ---
+    suffix = Path(file.filename or "audio.webm").suffix.lower()
+    try:
+        tmp_path = await save_upload_to_temp(file, suffix, MAX_FILE_SIZE_MB)
+    except FileTooLargeError:
         raise HTTPException(
             status_code=413,
             detail=f"File too large. Maximum allowed size is {int(MAX_FILE_SIZE_MB)}MB.",
         )
-
-    # --- Save to temp file ---
-    suffix = Path(file.filename or "audio.webm").suffix.lower()
-    tmp_path = await save_temp_file(file_bytes, suffix)
 
     start_time = time.time()
 

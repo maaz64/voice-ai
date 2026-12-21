@@ -4,6 +4,8 @@ import tempfile
 import aiofiles
 from pathlib import Path
 
+from fastapi import UploadFile
+
 ALLOWED_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".webm"}
 ALLOWED_MIME_TYPES = {
     "audio/mpeg",
@@ -17,6 +19,12 @@ ALLOWED_MIME_TYPES = {
     "application/octet-stream",  # fallback for some browsers
 }
 
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+
+
+class FileTooLargeError(Exception):
+    """The upload is larger than the allowed limit."""
+
 
 def validate_file_extension(filename: str) -> bool:
     """Check that the uploaded file has an allowed extension."""
@@ -24,19 +32,29 @@ def validate_file_extension(filename: str) -> bool:
     return suffix in ALLOWED_EXTENSIONS
 
 
-def validate_file_size(size_bytes: int, max_mb: float = 25.0) -> bool:
-    """Check that the file size is within the allowed limit."""
+async def save_upload_to_temp(
+    upload: UploadFile, suffix: str, max_mb: float = 25.0
+) -> str:
+    """
+    Copy an upload to a temporary file in chunks and return its path.
+    Raises FileTooLargeError as soon as the size limit is passed.
+    """
     max_bytes = max_mb * 1024 * 1024
-    return size_bytes <= max_bytes
 
-
-async def save_temp_file(file_bytes: bytes, suffix: str) -> str:
-    """Save bytes to a temporary file and return its path."""
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp_path = tmp.name
 
-    async with aiofiles.open(tmp_path, "wb") as f:
-        await f.write(file_bytes)
+    try:
+        written = 0
+        async with aiofiles.open(tmp_path, "wb") as f:
+            while chunk := await upload.read(UPLOAD_CHUNK_BYTES):
+                written += len(chunk)
+                if written > max_bytes:
+                    raise FileTooLargeError
+                await f.write(chunk)
+    except BaseException:
+        cleanup_temp_file(tmp_path)
+        raise
 
     return tmp_path
 

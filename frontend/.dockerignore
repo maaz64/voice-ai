@@ -1,0 +1,6 @@
+# .env.local is kept: the build reads NEXT_PUBLIC_API_URL from it.
+# Never put secrets there, since NEXT_PUBLIC_ values reach the browser.
+node_modules/
+.next/
+.DS_Store
+*.tsbuildinfo

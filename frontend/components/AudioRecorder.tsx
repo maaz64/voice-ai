@@ -3,6 +3,23 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Mic, Square } from "lucide-react";
 
+const SILENCE_MS = 15_000;
+const RMS_THRESHOLD = 0.03;
+
+function getRecordingError(err: unknown): string {
+  const name = err instanceof DOMException ? err.name : "";
+  switch (name) {
+    case "NotAllowedError":
+      return "Microphone access denied. Please allow microphone access in your browser.";
+    case "NotFoundError":
+      return "No microphone found. Please connect one and try again.";
+    case "NotReadableError":
+      return "Your microphone could not be started. Another app may be using it.";
+    default:
+      return `Could not start recording: ${err instanceof Error ? err.message : "unknown error"}`;
+  }
+}
+
 interface AudioRecorderProps {
   onAudioReady: (file: File) => void;
   disabled?: boolean;
@@ -26,9 +43,7 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
   const hasSpokenRef = useRef<boolean>(false);
   const discardOnStopRef = useRef<boolean>(false);
   const stoppingRef = useRef<boolean>(false);
-
-  const SILENCE_MS = 5_000;
-  const RMS_THRESHOLD = 0.03;
+  const mountedRef = useRef<boolean>(false);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60).toString().padStart(2, "0");
@@ -104,7 +119,7 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
         hasSpokenRef.current = true;
       }
 
-      // If no speech detected for 15 seconds, stop + discard
+      // If the silence limit is reached, stop (and discard if nothing was said)
       if (now - lastNonSilentAtRef.current >= SILENCE_MS) {
         discardOnStopRef.current = !hasSpokenRef.current;
         stopRecording();
@@ -118,8 +133,27 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
   }, [stopRecording]);
 
   const startRecording = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      alert("Recording needs a secure page. Open the app on localhost or over HTTPS.");
+      return;
+    }
+    if (
+      typeof MediaRecorder === "undefined" ||
+      !MediaRecorder.isTypeSupported("audio/webm")
+    ) {
+      alert(
+        "This browser can't record in a supported format. Try another browser, or upload a file instead."
+      );
+      return;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) {
+        // The user left this tab while the permission prompt was open
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
 
       const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
@@ -170,15 +204,20 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
       }, 1000);
 
       startVadLoop();
-    } catch {
-      alert(
-        "Microphone access denied. Please allow microphone access in your browser."
-      );
+    } catch (err) {
+      cleanup();
+      alert(getRecordingError(err));
     }
   }, [cleanup, onAudioReady, startVadLoop]);
 
   useEffect(() => {
-    return () => cleanup();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // Leaving the tab stops the mic; don't submit the unfinished recording
+      discardOnStopRef.current = true;
+      cleanup();
+    };
   }, [cleanup]);
 
   return (
@@ -230,7 +269,7 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
               {formatTime(elapsed)}
             </span>
             <p className="text-sm text-[var(--text-secondary)] mt-1">
-              Auto-stops after 15s of silence
+              Auto-stops after {SILENCE_MS / 1000}s of silence
             </p>
           </div>
         ) : (
