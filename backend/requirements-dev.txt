@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8,<9
+# FastAPI 0.111 test client does not work with httpx 0.28+
+httpx<0.28

@@ -1,0 +1,10 @@
+# Secrets: docker compose passes these in at runtime
+.env
+.env.*
+
+venv/
+.venv/
+__pycache__/
+.pytest_cache/
+tests/
+.DS_Store

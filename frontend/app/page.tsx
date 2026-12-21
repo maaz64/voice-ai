@@ -65,7 +65,7 @@ export default function HomePage() {
     [provider, addToast]
   );
 
-  const handleFileSelected = useCallback((file: File) => {
+  const handleFileSelected = useCallback((file: File | null) => {
     setSelectedFile(file);
   }, []);
 
@@ -175,7 +175,8 @@ export default function HomePage() {
             <button
               id="tab-record"
               onClick={() => { setActiveTab("record"); handleClear(); }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all duration-200
+              disabled={isProcessing}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60
                 ${activeTab === "record"
                   ? "tab-active"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -187,7 +188,8 @@ export default function HomePage() {
             <button
               id="tab-upload"
               onClick={() => { setActiveTab("upload"); handleClear(); }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all duration-200
+              disabled={isProcessing}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60
                 ${activeTab === "upload"
                   ? "tab-active"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -204,6 +206,7 @@ export default function HomePage() {
               <AudioRecorder onAudioReady={handleAudioReady} disabled={isProcessing} />
             ) : (
               <FileUploader
+                selectedFile={selectedFile}
                 onFileSelected={handleFileSelected}
                 onTranscribe={handleTranscribeUpload}
                 disabled={isProcessing}

@@ -4,7 +4,8 @@ import { useState, useCallback } from "react";
 import { Upload, X, FileAudio } from "lucide-react";
 
 interface FileUploaderProps {
-    onFileSelected: (file: File) => void;
+    selectedFile: File | null;
+    onFileSelected: (file: File | null) => void;
     onTranscribe: () => void;
     disabled?: boolean;
 }
@@ -18,9 +19,8 @@ function formatBytes(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export default function FileUploader({ onFileSelected, onTranscribe, disabled }: FileUploaderProps) {
+export default function FileUploader({ selectedFile, onFileSelected, onTranscribe, disabled }: FileUploaderProps) {
     const [dragging, setDragging] = useState(false);
-    const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
 
     const validateAndSet = useCallback(
@@ -31,14 +31,15 @@ export default function FileUploader({ onFileSelected, onTranscribe, disabled }:
             const validMime = ALLOWED_MIME.includes(file.type) || file.type === "";
 
             if (!validExt) {
+                onFileSelected(null);
                 setFileError(`Unsupported format. Please upload: ${ALLOWED_TYPES.join(", ")}`);
                 return;
             }
             if (file.size > 25 * 1024 * 1024) {
+                onFileSelected(null);
                 setFileError("File too large. Maximum allowed size is 25MB.");
                 return;
             }
-            setSelectedFile(file);
             onFileSelected(file);
         },
         [onFileSelected]
@@ -57,10 +58,12 @@ export default function FileUploader({ onFileSelected, onTranscribe, disabled }:
     const onInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) validateAndSet(file);
+        // Let the same file be picked again after clearing it
+        e.target.value = "";
     };
 
     const clearFile = () => {
-        setSelectedFile(null);
+        onFileSelected(null);
         setFileError(null);
     };
 
