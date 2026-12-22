@@ -1,19 +1,30 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
-import { Mic, Upload, RotateCcw, Zap, ChevronDown } from "lucide-react";
+import { useState, useCallback } from "react";
+import { FileText, Mic, RotateCcw, Sparkles, Upload, Zap } from "lucide-react";
+import { toast } from "sonner";
 import AudioRecorder from "@/components/AudioRecorder";
 import FileUploader from "@/components/FileUploader";
-import TranscriptCard from "@/components/TranscriptCard";
-import SummaryCard from "@/components/SummaryCard";
+import ModeToggle from "@/components/ModeToggle";
 import ProcessingStatus from "@/components/ProcessingStatus";
+import ProviderSelect from "@/components/ProviderSelect";
+import SummaryCard from "@/components/SummaryCard";
+import TranscriptCard from "@/components/TranscriptCard";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { transcribeAudio, TranscribeResult } from "@/lib/api";
-import { PROVIDERS, Provider } from "@/lib/providers";
+import { Provider, getProvider } from "@/lib/providers";
 
 type Tab = "record" | "upload";
-type Toast = { id: number; type: "error" | "success"; message: string };
 
-let toastId = 0;
+const STEPS = [
+  { icon: Mic, title: "Record or upload", text: "Use your mic, or drop in an audio file up to 25MB." },
+  { icon: FileText, title: "Get the transcript", text: "A word-for-word transcript of everything said." },
+  { icon: Sparkles, title: "Read the summary", text: "The main points in a few clear sentences." },
+];
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<Tab>("record");
@@ -21,28 +32,6 @@ export default function HomePage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<TranscribeResult | null>(null);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const activeProvider = PROVIDERS.find((p) => p.value === provider)!;
-
-  const addToast = useCallback((type: "error" | "success", message: string) => {
-    const id = ++toastId;
-    setToasts((prev) => [...prev, { id, type, message }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   const handleAudioReady = useCallback(
     async (file: File) => {
@@ -51,28 +40,23 @@ export default function HomePage() {
       try {
         const data = await transcribeAudio(file, provider);
         setResult(data);
-        addToast("success", "Transcription complete!");
-      } catch (err: any) {
-        const detail =
-          err?.response?.data?.detail ||
-          err?.message ||
-          "An unexpected error occurred.";
-        addToast("error", detail);
+        toast.success("Transcription complete!");
+      } catch (err: unknown) {
+        const e = err as { response?: { data?: { detail?: string } }; message?: string };
+        toast.error(e?.response?.data?.detail || e?.message || "An unexpected error occurred.");
       } finally {
         setIsProcessing(false);
       }
     },
-    [provider, addToast]
+    [provider]
   );
-
-  const handleFileSelected = useCallback((file: File | null) => {
-    setSelectedFile(file);
-  }, []);
 
   const handleTranscribeUpload = useCallback(async () => {
     if (!selectedFile) return;
     await handleAudioReady(selectedFile);
   }, [selectedFile, handleAudioReady]);
+
+  const activeProvider = getProvider(provider)!;
 
   const handleClear = () => {
     setResult(null);
@@ -80,161 +64,119 @@ export default function HomePage() {
     setIsProcessing(false);
   };
 
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab as Tab);
+    handleClear();
+  };
+
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Header */}
-      <header className="border-b border-[var(--border)] bg-[var(--bg-secondary)]/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-purple-500 flex items-center justify-center shadow-lg shadow-violet-500/30">
-              <Mic className="w-5 h-5 text-white" />
+    <div className="relative flex min-h-screen flex-col">
+      {/* Faint dot grid that fades out below the hero */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] bg-[radial-gradient(hsl(var(--border))_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]"
+      />
+      <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+              <Mic className="h-4 w-4" />
             </div>
-            <div>
-              <h1 className="text-lg font-bold text-[var(--text-primary)] leading-none">
-                VoiceScribe AI
-              </h1>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                Audio → Transcript + Summary
-              </p>
-            </div>
+            <span className="font-semibold tracking-tight">VoiceScribe AI</span>
           </div>
-
-          {/* Provider selector */}
-          <div className="relative" ref={dropdownRef}>
-            <button
-              id="provider-selector"
-              type="button"
-              onClick={() => !isProcessing && setDropdownOpen((prev) => !prev)}
-              disabled={isProcessing}
-              className="flex items-center gap-2 bg-[var(--bg-card)] border border-[var(--border)] text-[var(--text-primary)] text-sm rounded-lg px-3 py-2 cursor-pointer focus:outline-none focus:border-violet-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:border-[var(--border-hover)]"
-            >
-              <span className="text-base leading-none">{activeProvider.icon}</span>
-              <span className="hidden sm:inline font-medium">{activeProvider.label}</span>
-              <ChevronDown className={`w-4 h-4 text-[var(--text-secondary)] transition-transform duration-200 ${dropdownOpen ? "rotate-180" : ""}`} />
-            </button>
-
-            {/* Dropdown menu */}
-            {dropdownOpen && (
-              <div className="dropdown-menu absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl shadow-black/40 overflow-hidden z-[60] divide-y divide-[var(--border)]">
-                {PROVIDERS.map((p) => (
-                  <button
-                    key={p.value}
-                    type="button"
-                    onClick={() => {
-                      setProvider(p.value);
-                      setDropdownOpen(false);
-                    }}
-                    className={`w-full flex items-start gap-3 px-4 py-3 text-sm text-left transition-colors
-                      ${provider === p.value
-                        ? "bg-violet-500/15 text-violet-300"
-                        : "text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)]"
-                      }`}
-                  >
-                    <span className="text-lg leading-none mt-0.5">{p.icon}</span>
-                    <span className="flex flex-col gap-0.5 min-w-0">
-                      <span className="font-medium">{p.label}</span>
-                      <span className="text-xs leading-snug text-[var(--text-secondary)]">{p.description}</span>
-                    </span>
-                    {provider === p.value && (
-                      <svg className="w-4 h-4 ml-auto mt-0.5 shrink-0 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="flex items-center gap-2">
+            <ProviderSelect value={provider} onChange={setProvider} disabled={isProcessing} />
+            <Separator orientation="vertical" className="h-6" />
+            <ModeToggle />
           </div>
         </div>
       </header>
 
-      {/* Main content */}
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10">
-        {/* Hero */}
-        <div className="text-center mb-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-400 text-xs font-semibold mb-4">
-            <Zap className="w-3.5 h-3.5" />
-            Powered by Gemini &amp; Hugging Face Models
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)] leading-tight">
-            Transcribe &amp; Summarize
-            <span className="block text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-purple-300">
-              Any Audio Instantly
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
+        <section className="mb-10 text-center">
+          <Badge variant="outline" className="mb-4 gap-1.5 bg-background/60 px-3 py-1 text-xs font-medium">
+            <Zap className="h-3.5 w-3.5" />
+            Powered by Gemini &amp; Hugging Face
+          </Badge>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
+            Transcribe &amp; summarize
+            <span className="block bg-gradient-to-b from-foreground/90 to-muted-foreground bg-clip-text pb-1 text-transparent">
+              any audio instantly
             </span>
-          </h2>
-          <p className="text-[var(--text-secondary)] mt-3 max-w-xl mx-auto text-base">
-            Record directly from your mic or upload an audio file. Get a full
-            transcript and AI-powered summary in seconds.
+          </h1>
+          <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
+            Record from your mic or upload an audio file. Get a full transcript and an
+            AI-powered summary in seconds.
           </p>
-        </div>
+        </section>
 
-        {/* Input card */}
-        <div className="glass-card p-2 mb-8">
-          {/* Tabs */}
-          <div className="flex gap-1 p-1 rounded-xl bg-[var(--bg-secondary)]">
-            <button
-              id="tab-record"
-              onClick={() => { setActiveTab("record"); handleClear(); }}
-              disabled={isProcessing}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60
-                ${activeTab === "record"
-                  ? "tab-active"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-            >
-              <Mic className="w-4 h-4" />
-              Record
-            </button>
-            <button
-              id="tab-upload"
-              onClick={() => { setActiveTab("upload"); handleClear(); }}
-              disabled={isProcessing}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60
-                ${activeTab === "upload"
-                  ? "tab-active"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-            >
-              <Upload className="w-4 h-4" />
-              Upload
-            </button>
-          </div>
+        <Card className="mx-auto mb-10 max-w-2xl shadow-lg shadow-black/5 dark:shadow-black/40">
+          <CardHeader className="flex-row items-start justify-between gap-4 space-y-0 pb-4">
+            <div className="space-y-1">
+              <CardTitle className="text-lg">New transcription</CardTitle>
+              <CardDescription>Record your voice or upload an audio file.</CardDescription>
+            </div>
+            <Badge variant="secondary" className="shrink-0 gap-1.5 font-medium">
+              <activeProvider.icon className="h-3 w-3" />
+              {activeProvider.badge}
+            </Badge>
+          </CardHeader>
+          <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6">
+            <Tabs value={activeTab} onValueChange={handleTabChange}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger id="tab-record" value="record" disabled={isProcessing} className="gap-2">
+                  <Mic className="h-4 w-4" />
+                  Record
+                </TabsTrigger>
+                <TabsTrigger id="tab-upload" value="upload" disabled={isProcessing} className="gap-2">
+                  <Upload className="h-4 w-4" />
+                  Upload
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="record">
+                <AudioRecorder onAudioReady={handleAudioReady} disabled={isProcessing} />
+              </TabsContent>
+              <TabsContent value="upload">
+                <FileUploader
+                  selectedFile={selectedFile}
+                  onFileSelected={setSelectedFile}
+                  onTranscribe={handleTranscribeUpload}
+                  disabled={isProcessing}
+                />
+              </TabsContent>
+            </Tabs>
+          </CardContent>
+        </Card>
 
-          {/* Tab content */}
-          <div className="px-4">
-            {activeTab === "record" ? (
-              <AudioRecorder onAudioReady={handleAudioReady} disabled={isProcessing} />
-            ) : (
-              <FileUploader
-                selectedFile={selectedFile}
-                onFileSelected={handleFileSelected}
-                onTranscribe={handleTranscribeUpload}
-                disabled={isProcessing}
-              />
-            )}
-          </div>
-        </div>
+        {!result && !isProcessing && (
+          <section className="mx-auto grid max-w-3xl grid-cols-1 gap-6 sm:grid-cols-3">
+            {STEPS.map((step, i) => (
+              <div key={step.title} className="flex flex-col items-center text-center">
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border bg-background shadow-sm">
+                  <step.icon className="h-4 w-4" />
+                </div>
+                <p className="text-sm font-medium">
+                  <span className="mr-1 text-muted-foreground">{i + 1}.</span>
+                  {step.title}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">{step.text}</p>
+              </div>
+            ))}
+          </section>
+        )}
 
-        {/* Processing state */}
         {isProcessing && <ProcessingStatus />}
 
-        {/* Results */}
         {result && !isProcessing && (
-          <div className="space-y-6">
-            {/* Clear button */}
-            <div className="flex justify-end">
-              <button
-                id="clear-btn"
-                onClick={handleClear}
-                className="flex items-center gap-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors px-4 py-2 rounded-lg hover:bg-[var(--bg-card)] border border-[var(--border)] hover:border-[var(--border-hover)]"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Clear / New Recording
-              </button>
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold tracking-tight">Results</h2>
+              <Button id="clear-btn" variant="outline" size="sm" onClick={handleClear}>
+                <RotateCcw />
+                New recording
+              </Button>
             </div>
-
-            {/* Cards side by side on desktop */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <TranscriptCard transcript={result.transcript} />
               <SummaryCard
                 summary={result.summary}
@@ -242,42 +184,30 @@ export default function HomePage() {
                 durationSeconds={result.duration_seconds}
               />
             </div>
-          </div>
+          </section>
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-[var(--border)] py-6 text-center text-xs text-[var(--text-secondary)]">
-        <p>
-          VoiceScribe AI &mdash; Built with Next.js &amp; FastAPI &middot; Powered by{" "}
-          <a
-            href="https://aistudio.google.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-violet-400 hover:underline"
-          >
-            Google Gemini
-          </a>{" "}
-          &amp;{" "}
-          <a
-            href="https://huggingface.co"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-violet-400 hover:underline"
-          >
-            Hugging Face
-          </a>
-        </p>
+      <footer className="border-t py-6 text-center text-xs text-muted-foreground">
+        VoiceScribe AI &mdash; Built with Next.js, FastAPI &amp; shadcn/ui &middot; Powered by{" "}
+        <a
+          href="https://aistudio.google.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-foreground underline-offset-4 hover:underline"
+        >
+          Google Gemini
+        </a>{" "}
+        &amp;{" "}
+        <a
+          href="https://huggingface.co"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-foreground underline-offset-4 hover:underline"
+        >
+          Hugging Face
+        </a>
       </footer>
-
-      {/* Toast notifications */}
-      <div className="fixed bottom-6 right-6 flex flex-col gap-2 z-50">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.type}`}>
-            {t.message}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

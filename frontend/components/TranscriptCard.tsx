@@ -1,77 +1,37 @@
 "use client";
 
-import { Copy, Download, FileText, Check } from "lucide-react";
-import { useState } from "react";
+import { FileText } from "lucide-react";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import ResultActions from "@/components/ResultActions";
 
 interface TranscriptCardProps {
-    transcript: string;
+  transcript: string;
 }
 
 export default function TranscriptCard({ transcript }: TranscriptCardProps) {
-    const [copied, setCopied] = useState(false);
+  const words = transcript.split(/\s+/).filter(Boolean).length;
 
-    const handleCopy = async () => {
-        await navigator.clipboard.writeText(transcript);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
-
-    const handleDownload = () => {
-        const blob = new Blob([transcript], { type: "text/plain" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `transcript-${Date.now()}.txt`;
-        a.click();
-        URL.revokeObjectURL(url);
-    };
-
-    return (
-        <div className="glass-card p-6 flex flex-col gap-4 fade-in">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-violet-500/15 flex items-center justify-center">
-                        <FileText className="w-4 h-4 text-violet-400" />
-                    </div>
-                    <h2 className="font-semibold text-[var(--text-primary)]">Transcript</h2>
-                </div>
-                <div className="flex items-center gap-2">
-                    <button
-                        id="copy-transcript-btn"
-                        onClick={handleCopy}
-                        title="Copy to clipboard"
-                        className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-violet-400 transition-colors px-3 py-1.5 rounded-lg hover:bg-violet-500/10 border border-transparent hover:border-violet-500/20"
-                    >
-                        {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                        {copied ? "Copied!" : "Copy"}
-                    </button>
-                    <button
-                        id="download-transcript-btn"
-                        onClick={handleDownload}
-                        title="Download as .txt"
-                        className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-violet-400 transition-colors px-3 py-1.5 rounded-lg hover:bg-violet-500/10 border border-transparent hover:border-violet-500/20"
-                    >
-                        <Download className="w-3.5 h-3.5" />
-                        Download
-                    </button>
-                </div>
-            </div>
-
-            {/* Divider */}
-            <div className="h-px bg-[var(--border)]" />
-
-            {/* Content */}
-            <div className="max-h-72 overflow-y-auto pr-1">
-                <p className="text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap">
-                    {transcript}
-                </p>
-            </div>
-
-            {/* Word count */}
-            <p className="text-xs text-[var(--text-secondary)] opacity-60">
-                {transcript.split(/\s+/).filter(Boolean).length} words
-            </p>
-        </div>
-    );
+  return (
+    <Card className="flex h-full flex-col animate-in fade-in-0 slide-in-from-bottom-2">
+      <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <FileText className="h-4 w-4 text-primary" />
+          Transcript
+        </CardTitle>
+        <ResultActions text={transcript} name="transcript" />
+      </CardHeader>
+      <CardContent className="flex-1">
+        {/* Cap the height; Radix needs the limit on its viewport to scroll */}
+        <ScrollArea className="[&>[data-radix-scroll-area-viewport]]:max-h-72">
+          <p className="whitespace-pre-wrap pr-3 text-sm leading-relaxed text-muted-foreground">
+            {transcript}
+          </p>
+        </ScrollArea>
+      </CardContent>
+      <CardFooter className="text-xs text-muted-foreground">
+        {words} {words === 1 ? "word" : "words"}
+      </CardFooter>
+    </Card>
+  );
 }

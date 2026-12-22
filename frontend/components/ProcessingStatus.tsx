@@ -1,42 +1,41 @@
 "use client";
 
-import { Loader2, Brain } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface ProcessingStatusProps {
-    message?: string;
+  message?: string;
 }
 
 export default function ProcessingStatus({
-    message = "Processing your audio...",
+  message = "Processing your audio...",
 }: ProcessingStatusProps) {
-    return (
-        <div className="flex flex-col items-center justify-center gap-6 py-16 fade-in">
-            {/* Animated icon */}
-            <div className="relative">
-                <div className="w-20 h-20 rounded-full bg-violet-500/10 border border-violet-500/20 flex items-center justify-center">
-                    <Brain className="w-9 h-9 text-violet-400" />
-                </div>
-                <div className="absolute inset-0 rounded-full border-2 border-violet-500/40 border-t-violet-400 animate-spin" />
-            </div>
+  return (
+    <div className="space-y-6 animate-in fade-in-0" role="status" aria-live="polite">
+      <div className="flex items-center justify-center gap-3 text-sm">
+        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+        <span className="font-medium">{message}</span>
+        <span className="hidden text-muted-foreground sm:inline">
+          This may take a moment depending on audio length
+        </span>
+      </div>
 
-            {/* Text */}
-            <div className="text-center flex flex-col gap-2">
-                <p className="font-semibold text-[var(--text-primary)]">{message}</p>
-                <p className="text-sm text-[var(--text-secondary)]">
-                    This may take a moment depending on audio length
-                </p>
-            </div>
-
-            {/* Shimmer skeleton preview */}
-            <div className="w-full max-w-2xl flex flex-col gap-3 px-2">
-                {[100, 90, 80, 70, 60].map((w, i) => (
-                    <div
-                        key={i}
-                        className="shimmer h-3 rounded-full"
-                        style={{ width: `${w}%` }}
-                    />
-                ))}
-            </div>
-        </div>
-    );
+      {/* Placeholders shaped like the result cards */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {[0, 1].map((card) => (
+          <Card key={card}>
+            <CardHeader>
+              <Skeleton className="h-5 w-32" />
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {[100, 92, 84, 70].map((w) => (
+                <Skeleton key={w} className="h-3" style={{ width: `${w}%` }} />
+              ))}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
 }

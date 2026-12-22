@@ -2,9 +2,15 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Mic, Square } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const SILENCE_MS = 15_000;
 const RMS_THRESHOLD = 0.03;
+// Relative heights of the level meter bars
+const METER_BARS = [0.35, 0.6, 0.85, 1, 0.85, 0.6, 0.35];
 
 function getRecordingError(err: unknown): string {
   const name = err instanceof DOMException ? err.name : "";
@@ -44,6 +50,8 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
   const discardOnStopRef = useRef<boolean>(false);
   const stoppingRef = useRef<boolean>(false);
   const mountedRef = useRef<boolean>(false);
+  // Live mic level, written straight to the DOM to avoid re-rendering every frame
+  const meterRef = useRef<HTMLDivElement | null>(null);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60).toString().padStart(2, "0");
@@ -112,6 +120,7 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
         sumSq += v * v;
       }
       const rms = Math.sqrt(sumSq / buffer.length);
+      meterRef.current?.style.setProperty("--level", Math.min(1, rms * 8).toFixed(3));
 
       const now = Date.now();
       if (rms >= RMS_THRESHOLD) {
@@ -134,14 +143,14 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
 
   const startRecording = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      alert("Recording needs a secure page. Open the app on localhost or over HTTPS.");
+      toast.error("Recording needs a secure page. Open the app on localhost or over HTTPS.");
       return;
     }
     if (
       typeof MediaRecorder === "undefined" ||
       !MediaRecorder.isTypeSupported("audio/webm")
     ) {
-      alert(
+      toast.error(
         "This browser can't record in a supported format. Try another browser, or upload a file instead."
       );
       return;
@@ -206,7 +215,7 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
       startVadLoop();
     } catch (err) {
       cleanup();
-      alert(getRecordingError(err));
+      toast.error(getRecordingError(err));
     }
   }, [cleanup, onAudioReady, startVadLoop]);
 
@@ -221,65 +230,63 @@ export default function AudioRecorder({ onAudioReady, disabled }: AudioRecorderP
   }, [cleanup]);
 
   return (
-    <div className="flex flex-col items-center gap-6 py-8">
-      {/* Record button */}
-      <div className="relative">
+    <div className="flex flex-col items-center gap-5 py-8">
+      <div className="relative rounded-full bg-muted/60 p-3 ring-1 ring-border">
         {isRecording && (
-          <span className="absolute inset-0 rounded-full bg-red-500 opacity-30 animate-ping" />
+          <span className="absolute inset-0 animate-ping rounded-full bg-destructive/40" />
         )}
-        <button
+        <Button
           id="record-btn"
+          size="icon"
+          variant={isRecording ? "destructive" : "default"}
           onClick={isRecording ? stopRecording : startRecording}
           disabled={disabled}
-          className={`relative w-24 h-24 rounded-full flex items-center justify-center transition-all duration-200 font-semibold shadow-lg
-            ${
-              isRecording
-                ? "bg-red-500 hover:bg-red-600 shadow-red-500/40"
-                : "bg-gradient-to-br from-violet-600 to-purple-500 hover:from-violet-500 hover:to-purple-400 shadow-violet-500/30"
-            }
-            ${
-              disabled
-                ? "opacity-50 cursor-not-allowed"
-                : "hover:scale-105 cursor-pointer"
-            }
-          `}
-        >
-          {isRecording ? (
-            <Square className="w-9 h-9 text-white fill-white" />
-          ) : (
-            <Mic className="w-9 h-9 text-white" />
+          aria-label={isRecording ? "Stop recording" : "Start recording"}
+          className={cn(
+            "relative h-20 w-20 rounded-full shadow-lg transition-transform [&_svg]:size-8",
+            !disabled && "hover:scale-105",
+            isRecording ? "shadow-destructive/30" : "shadow-primary/30"
           )}
-        </button>
+        >
+          {isRecording ? <Square className="fill-current" /> : <Mic />}
+        </Button>
       </div>
 
-      {/* Status text */}
-      <div className="text-center">
-        {isRecording ? (
-          <div className="flex flex-col items-center gap-1">
-            <div className="flex items-center gap-2">
-              <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              <span className="text-red-400 font-semibold text-sm tracking-wide uppercase">
-                Recording
-              </span>
-            </div>
-            <span
-              id="recording-timer"
-              className="text-3xl font-mono font-bold text-white tabular-nums"
-            >
-              {formatTime(elapsed)}
-            </span>
-            <p className="text-sm text-[var(--text-secondary)] mt-1">
-              Auto-stops after {SILENCE_MS / 1000}s of silence
-            </p>
+      {isRecording ? (
+        <div className="flex flex-col items-center gap-2">
+          <Badge variant="destructive" className="gap-1.5 uppercase tracking-wide">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
+            Recording
+          </Badge>
+          <div
+            ref={meterRef}
+            aria-hidden
+            className="flex h-8 items-center gap-1"
+            style={{ "--level": 0 } as React.CSSProperties}
+          >
+            {METER_BARS.map((weight, i) => (
+              <span
+                key={i}
+                className="w-1 origin-center rounded-full bg-foreground/70 transition-transform duration-75"
+                style={{ height: "100%", transform: `scaleY(calc(0.15 + var(--level) * ${weight}))` }}
+              />
+            ))}
           </div>
-        ) : (
-          <div className="flex flex-col items-center gap-1">
-            <p className="text-[var(--text-secondary)] text-sm">
-              Click to start recording from your microphone
-            </p>
-          </div>
-        )}
-      </div>
+          <span id="recording-timer" className="font-mono text-3xl font-semibold tabular-nums">
+            {formatTime(elapsed)}
+          </span>
+          <p className="text-sm text-muted-foreground">
+            Auto-stops after {SILENCE_MS / 1000}s of silence
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-1 text-center">
+          <p className="text-sm font-medium">Click to start recording</p>
+          <p className="text-xs text-muted-foreground">
+            Stops when you click again, or after {SILENCE_MS / 1000}s of silence
+          </p>
+        </div>
+      )}
     </div>
   );
 }
