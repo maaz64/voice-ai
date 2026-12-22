@@ -1,151 +1,157 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { Upload, X, FileAudio } from "lucide-react";
+import { AlertCircle, FileAudio, Upload, X } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface FileUploaderProps {
-    selectedFile: File | null;
-    onFileSelected: (file: File | null) => void;
-    onTranscribe: () => void;
-    disabled?: boolean;
+  selectedFile: File | null;
+  onFileSelected: (file: File | null) => void;
+  onTranscribe: () => void;
+  disabled?: boolean;
 }
 
 const ALLOWED_TYPES = [".mp3", ".wav", ".m4a", ".ogg", ".webm"];
-const ALLOWED_MIME = ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/x-m4a", "audio/ogg", "audio/webm", "video/webm"];
+const MAX_MB = 25;
 
 function formatBytes(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export default function FileUploader({ selectedFile, onFileSelected, onTranscribe, disabled }: FileUploaderProps) {
-    const [dragging, setDragging] = useState(false);
-    const [fileError, setFileError] = useState<string | null>(null);
+export default function FileUploader({
+  selectedFile,
+  onFileSelected,
+  onTranscribe,
+  disabled,
+}: FileUploaderProps) {
+  const [dragging, setDragging] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
 
-    const validateAndSet = useCallback(
-        (file: File) => {
-            setFileError(null);
-            const ext = "." + file.name.split(".").pop()?.toLowerCase();
-            const validExt = ALLOWED_TYPES.includes(ext);
-            const validMime = ALLOWED_MIME.includes(file.type) || file.type === "";
+  const validateAndSet = useCallback(
+    (file: File) => {
+      setFileError(null);
+      const ext = "." + file.name.split(".").pop()?.toLowerCase();
 
-            if (!validExt) {
-                onFileSelected(null);
-                setFileError(`Unsupported format. Please upload: ${ALLOWED_TYPES.join(", ")}`);
-                return;
-            }
-            if (file.size > 25 * 1024 * 1024) {
-                onFileSelected(null);
-                setFileError("File too large. Maximum allowed size is 25MB.");
-                return;
-            }
-            onFileSelected(file);
-        },
-        [onFileSelected]
-    );
-
-    const onDrop = useCallback(
-        (e: React.DragEvent) => {
-            e.preventDefault();
-            setDragging(false);
-            const file = e.dataTransfer.files[0];
-            if (file) validateAndSet(file);
-        },
-        [validateAndSet]
-    );
-
-    const onInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) validateAndSet(file);
-        // Let the same file be picked again after clearing it
-        e.target.value = "";
-    };
-
-    const clearFile = () => {
+      if (!ALLOWED_TYPES.includes(ext)) {
         onFileSelected(null);
-        setFileError(null);
-    };
+        setFileError(`Unsupported format. Please upload: ${ALLOWED_TYPES.join(", ")}`);
+        return;
+      }
+      if (file.size > MAX_MB * 1024 * 1024) {
+        onFileSelected(null);
+        setFileError(`File too large. Maximum allowed size is ${MAX_MB}MB.`);
+        return;
+      }
+      onFileSelected(file);
+    },
+    [onFileSelected]
+  );
 
-    return (
-        <div className="flex flex-col gap-4 py-6">
-            {/* Drop zone */}
-            <label
-                id="file-drop-zone"
-                htmlFor="audio-file-input"
-                className={`drop-zone flex flex-col items-center justify-center gap-3 py-12 px-6 cursor-pointer
-          ${dragging ? "dragging" : ""}
-          ${disabled ? "opacity-50 cursor-not-allowed" : "hover:border-[var(--border-hover)]"}
-        `}
-                onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={!disabled ? onDrop : undefined}
-            >
-                <div className="w-14 h-14 rounded-full bg-violet-500/10 border border-violet-500/30 flex items-center justify-center">
-                    <Upload className="w-6 h-6 text-violet-400" />
-                </div>
-                <div className="text-center">
-                    <p className="font-semibold text-[var(--text-primary)]">
-                        Drag &amp; drop your audio file
-                    </p>
-                    <p className="text-sm text-[var(--text-secondary)] mt-1">
-                        or <span className="text-violet-400 underline">browse files</span>
-                    </p>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)]">
-                    Supports: {ALLOWED_TYPES.join(", ")} · Max 25MB
-                </p>
-                <input
-                    id="audio-file-input"
-                    type="file"
-                    accept={ALLOWED_TYPES.join(",")}
-                    className="hidden"
-                    onChange={onInputChange}
-                    disabled={disabled}
-                />
-            </label>
+  const onDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragging(false);
+      const file = e.dataTransfer.files[0];
+      if (file) validateAndSet(file);
+    },
+    [validateAndSet]
+  );
 
-            {/* Error */}
-            {fileError && (
-                <div className="flex items-center gap-2 py-3 px-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
-                    <X className="w-4 h-4 shrink-0" />
-                    {fileError}
-                </div>
-            )}
+  const onInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) validateAndSet(file);
+    // Let the same file be picked again after clearing it
+    e.target.value = "";
+  };
 
-            {/* Selected file info */}
-            {selectedFile && !fileError && (
-                <div className="flex items-center justify-between gap-3 py-3 px-4 rounded-lg bg-violet-500/10 border border-violet-500/30">
-                    <div className="flex items-center gap-3 min-w-0">
-                        <FileAudio className="w-5 h-5 text-violet-400 shrink-0" />
-                        <div className="min-w-0">
-                            <p className="text-sm font-medium text-[var(--text-primary)] truncate">
-                                {selectedFile.name}
-                            </p>
-                            <p className="text-xs text-[var(--text-secondary)]">
-                                {formatBytes(selectedFile.size)}
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        onClick={clearFile}
-                        className="text-[var(--text-secondary)] hover:text-red-400 transition-colors shrink-0"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
-                </div>
-            )}
+  const clearFile = () => {
+    onFileSelected(null);
+    setFileError(null);
+  };
 
-            {/* Transcribe button */}
-            <button
-                id="transcribe-btn"
-                onClick={onTranscribe}
-                disabled={!selectedFile || !!fileError || disabled}
-                className="btn-primary w-full flex items-center justify-center gap-2 text-base"
-            >
-                <Upload className="w-4 h-4" />
-                Transcribe Audio
-            </button>
+  return (
+    <div className="flex flex-col gap-4 py-4">
+      {/* Drop zone */}
+      <label
+        id="file-drop-zone"
+        htmlFor="audio-file-input"
+        className={cn(
+          "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-muted-foreground/25 px-6 py-10 text-center transition-colors",
+          dragging ? "border-primary bg-primary/5" : "hover:border-primary/50 hover:bg-accent/50",
+          disabled && "pointer-events-none opacity-50"
+        )}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={!disabled ? onDrop : undefined}
+      >
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Upload className="h-5 w-5" />
         </div>
-    );
+        <div>
+          <p className="font-medium">Drag &amp; drop your audio file</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            or <span className="text-primary underline underline-offset-4">browse files</span>
+          </p>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {ALLOWED_TYPES.join(", ")} · Max {MAX_MB}MB
+        </p>
+        <input
+          id="audio-file-input"
+          type="file"
+          accept={ALLOWED_TYPES.join(",")}
+          className="sr-only"
+          onChange={onInputChange}
+          disabled={disabled}
+        />
+      </label>
+
+      {fileError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{fileError}</AlertDescription>
+        </Alert>
+      )}
+
+      {selectedFile && !fileError && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <FileAudio className="h-5 w-5 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{selectedFile.name}</p>
+              <p className="text-xs text-muted-foreground">{formatBytes(selectedFile.size)}</p>
+            </div>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={clearFile}
+            disabled={disabled}
+            aria-label="Remove file"
+            className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+          >
+            <X />
+          </Button>
+        </div>
+      )}
+
+      <Button
+        id="transcribe-btn"
+        size="lg"
+        onClick={onTranscribe}
+        disabled={!selectedFile || !!fileError || disabled}
+        className="w-full"
+      >
+        <Upload />
+        Transcribe audio
+      </Button>
+    </div>
+  );
 }
